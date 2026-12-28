@@ -51,7 +51,7 @@ jobs:
           while read -r number word others id; do
             text=$(reply "$word" "$others" "$id") || continue
             issue=$(gh api "repos/$REPO/issues/$number" --jq 'select(.pull_request | not) | [.state, ([.labels[].name] | join(","))] | join(" ")') || continue
-            [[ "$issue" == open* && ",${issue#open }," != *",$word,"* ]] || continue
+            [[ "$issue" == open* && ",${issue#open }," == *",event,"* && ",${issue#open }," != *",$word,"* ]] || continue
             # The label goes on first: if anything after it fails, the next refresh does not say the same thing twice.
             gh api "repos/$REPO/issues/$number/labels" -f "labels[]=$word" --silent || continue
             gh api "repos/$REPO/issues/$number/comments" -f body="$text" --silent || continue
