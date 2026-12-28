@@ -1,5 +1,5 @@
 name: Send an event
-description: One link. We read the rest from the event's own page.
+description: One link. We read the rest from the page itself.
 title: "An event to add"
 labels: ["event"]
 body:
@@ -7,11 +7,11 @@ body:
     id: link
     attributes:
       label: Link to the event
-      description: Its own page on Luma, Meetup or AI Tinkerers. In person, in or near Seattle.
+      description: Luma, Meetup or the group's own website. In person, in or near Seattle.
       placeholder: https://luma.com/your-event
     validations:
       required: true
   - type: markdown
     attributes:
       value: |
-        That's the whole form. If the host's calendar is public, we follow it from then on, and nobody has to send us the next one. You get an answer here, either way.
+        That's the whole form. We look for the calendar behind it, and if the host is new to us, a human takes a look. Once we follow a calendar, nobody has to send us the next one. You get an answer here, either way.

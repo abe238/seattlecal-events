@@ -15,4 +15,4 @@ jobs:
           REPO: ${{ github.repository }}
           NUMBER: ${{ github.event.issue.number }}
         run: |
-          gh api "repos/$REPO/issues/$NUMBER/comments" --silent -f body="Got it, and thank you. Seattle gets better every time someone does this. We check the page at the next refresh, 4 AM or 4 PM Pacific, and the answer lands here. Nothing else to do on your side."
+          gh api "repos/$REPO/issues/$NUMBER/comments" --silent -f body="Got it, and thank you. Seattle gets better every time someone does this. We check the page at the next refresh, 4 AM or 4 PM Pacific, and answer here. If the host is new to us, a human takes a look too, and that can take a few days. Nothing else to do on your side."
