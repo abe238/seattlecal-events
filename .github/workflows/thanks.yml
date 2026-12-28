@@ -7,6 +7,7 @@ permissions:
   issues: write
 jobs:
   thanks:
+    if: contains(github.event.issue.labels.*.name, 'event')          # only what came through the form. Any other note is for a human
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
