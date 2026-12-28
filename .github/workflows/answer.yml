@@ -1,5 +1,5 @@
-# Answers each event that was sent in. The site's own script decides and writes answers.json: issue numbers and one word each.
-# This only turns that word into a reply. It never reads what an issue says.
+# Answers each event that was sent in. The site's own script decides and writes answers.json: for each issue number one word, how many
+# other events share that day, and the id of the event's page. This only turns that into a reply. It never reads what an issue says.
 name: Answer
 on:
   push:
@@ -13,37 +13,47 @@ concurrency: answer
 jobs:
   answer:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
       - env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         shell: bash
         run: |
-          set -euo pipefail
-          declare -A say=(
-            [listed]="It's on the list: https://seattlecal.com. Thank you. Now bring someone who is new in town."
-            [have]="Great taste. It's already on the list: https://seattlecal.com"
-            [early]="On topic, and we don't know this host yet. It goes on the list as soon as 5 people have signed up. We check twice a day, so there is nothing left for you to do."
-            [far]="Looks good, and it's more than 30 days out. We kept the link and will add it when it's close."
-            [full]="We already have as many links from you as we read in one day. This one is next."
-            [offtopic]="Not a fit this time. The list is for hands-on tech events, and nothing on the event's page told our filter it's one. If the page undersells it, improve the title there and send it again."
-            [online]="This one is online, cancelled or outside the Seattle area. We only list what you can walk into."
-            [past]="This one is already over. We'd love the next one."
-            [unread]="We couldn't read the facts on that page. If it's private, or was taken down, that's why. A public link will work."
-            [nolink]="We couldn't find a link to an event page on Luma, Meetup or AI Tinkerers. If it's listed on one of those, send that link."
-          )
-          gh api "repos/$REPO/contents/answers.json" -H "Accept: application/vnd.github.raw" |
-            jq -r 'to_entries[] | select((.key | test("^[0-9]{1,7}$")) and (.value | type == "string" and test("^[a-z]{1,12}$"))) | "\(.key) \(.value)"' |
-          while read -r number word; do
-            [[ -n "${say[$word]:-}" ]] || continue
-            issue=$(gh api "repos/$REPO/issues/$number" --jq '[.state, ([.labels[].name] | join(","))] | join(" ")') || continue
-            [[ "$issue" == open* && ",${issue#open }," != *",$word,"* ]] || continue
-            gh api "repos/$REPO/issues/$number/comments" -f body="${say[$word]}" --silent
-            gh api "repos/$REPO/issues/$number/labels" -f "labels[]=$word" --silent
+          set -uo pipefail
+          site=https://seattlecal.com
+          reply() {
+            local word=$1 others=$2 id=$3 page=$site plan=""
+            [[ "$id" =~ ^[0-9a-f]{10}$ ]] && page="$site/e/$id/"
+            [[ "$others" == 1 ]] && plan=" One other event on our list is that same day, in case you want to say hello or plan around it."
+            [[ "$others" =~ ^[0-9]+$ && "$others" -gt 1 ]] && plan=" $others other events on our list are that same day, in case you want to plan around them."
             case "$word" in
-              early|far|full) ;;
-              listed|have) gh api -X PATCH "repos/$REPO/issues/$number" -f state=closed -f state_reason=completed --silent ;;
-              *) gh api -X PATCH "repos/$REPO/issues/$number" -f state=closed -f state_reason=not_planned --silent ;;
+              listed) echo "It's on the list. Here is its page, made for sharing: $page$plan"$'\n\n'"If we follow this host now, their next events show up by themselves. You never have to send us one again." ;;
+              have) echo "Great taste. It's already on the list: $page$plan" ;;
+              asked) echo "This one looks right for the list, and we didn't know this host yet. We read their public calendar and asked a human to approve following it for good. The answer comes here, and there is nothing left for you to do." ;;
+              notnow) echo "Thank you for sending this. We're not following this host for now. That's a call about focus, and no comment on the people behind it. A more hands-on event of theirs is always worth sending." ;;
+              far) echo "Looks good, and it's more than 30 days out. We kept the link and will add it when it's close. Nothing left for you to do." ;;
+              full) echo "We already have as many links from you as we read in one day. This one is next." ;;
+              offtopic) echo "Not a fit this time. The list is for nights where people build, show or teach something technical, and the event's page didn't tell our filter that. If the page undersells it, say in the title what people will do there, then send it again." ;;
+              online) echo "This one is online, cancelled or outside the Seattle area. We only list what you can walk into. If the page is missing its address, add the city and send it again." ;;
+              past) echo "This one is already over. We'd love the next one, and it's fine to send it early." ;;
+              unread) echo "We couldn't read the facts on that page. It may be private or taken down. A public link will work." ;;
+              nolink) echo "We couldn't find a link to an event page on Luma, Meetup or AI Tinkerers. If it's listed on one of those, send that link." ;;
+              *) return 1 ;;
+            esac
+          }
+          gh api "repos/$REPO/contents/answers.json" -H "Accept: application/vnd.github.raw" |
+            jq -r 'to_entries[] | select((.key | test("^[0-9]{1,7}$")) and (.value | type == "array" and length == 3)) | [.key, .value[0], .value[1], .value[2]] | select((.[1] | type == "string" and test("^[a-z]{1,12}$")) and (.[2] | type == "number" and . >= 0 and . < 100 and . == floor) and (.[3] | type == "string" and test("^([0-9a-f]{10})?$"))) | "\(.[0]) \(.[1]) \(.[2]) \(if .[3] == "" then "-" else .[3] end)"' |
+          while read -r number word others id; do
+            text=$(reply "$word" "$others" "$id") || continue
+            issue=$(gh api "repos/$REPO/issues/$number" --jq 'select(.pull_request | not) | [.state, ([.labels[].name] | join(","))] | join(" ")') || continue
+            [[ "$issue" == open* && ",${issue#open }," != *",$word,"* ]] || continue
+            # The label goes on first: if anything after it fails, the next refresh does not say the same thing twice.
+            gh api "repos/$REPO/issues/$number/labels" -f "labels[]=$word" --silent || continue
+            gh api "repos/$REPO/issues/$number/comments" -f body="$text" --silent || continue
+            case "$word" in
+              asked|far|full) ;;
+              listed|have) gh api -X PATCH "repos/$REPO/issues/$number" -f state=closed -f state_reason=completed --silent || true ;;
+              *) gh api -X PATCH "repos/$REPO/issues/$number" -f state=closed -f state_reason=not_planned --silent || true ;;
             esac
           done

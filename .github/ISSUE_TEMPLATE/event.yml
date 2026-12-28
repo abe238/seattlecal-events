@@ -1,6 +1,6 @@
 name: Send an event
 description: One link. We read the rest from the event's own page.
-title: "An event you're missing"
+title: "An event to add"
 labels: ["event"]
 body:
   - type: input
@@ -14,4 +14,4 @@ body:
   - type: markdown
     attributes:
       value: |
-        That's the whole form. At the next refresh (4 AM or 4 PM Pacific) a script checks the page and answers here, either way.
+        That's the whole form. If the host's calendar is public, we follow it from then on, and nobody has to send us the next one. You get an answer here, either way.

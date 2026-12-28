@@ -1,0 +1,32 @@
+# A new host becomes a pull request. The site's own script did the research and pushed the branch; the commit message is the whole text.
+name: Follow
+on:
+  push:
+    branches: ["follow/**", "once/**"]
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+jobs:
+  ask:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+          OWNER: ${{ github.repository_owner }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$BRANCH" =~ ^(follow|once)/[a-z0-9_-]{3,90}$ ]] || exit 0
+          open=$(gh api "repos/$REPO/pulls?state=open&head=$OWNER:$BRANCH" --jq length)
+          [[ "$open" == 0 ]] || exit 0
+          text=$(gh api "repos/$REPO/commits/$SHA" --jq .commit.message)
+          title=${text%%$'\n'*}
+          body=${text#*$'\n\n'}
+          number=$(gh api "repos/$REPO/pulls" -f title="$title" -f body="$body" -f head="$BRANCH" -f base=main --jq .number)
+          gh api "repos/$REPO/issues/$number/assignees" -f "assignees[]=$OWNER" --silent || true
+          gh api "repos/$REPO/pulls/$number/requested_reviewers" -f "reviewers[]=$OWNER" --silent || true

@@ -1,0 +1,18 @@
+# Says thank you right away. The words are fixed, and nothing the sender wrote is read.
+name: Thanks
+on:
+  issues:
+    types: [opened]
+permissions:
+  issues: write
+jobs:
+  thanks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.issue.number }}
+        run: |
+          gh api "repos/$REPO/issues/$NUMBER/comments" --silent -f body="Got it, and thank you. Seattle gets better every time someone does this. We check the page at the next refresh, 4 AM or 4 PM Pacific, and the answer lands here. Nothing else to do on your side."
