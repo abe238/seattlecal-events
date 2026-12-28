@@ -1,0 +1,49 @@
+# Answers each event that was sent in. The site's own script decides and writes answers.json: issue numbers and one word each.
+# This only turns that word into a reply. It never reads what an issue says.
+name: Answer
+on:
+  push:
+    branches: [main]
+    paths: [answers.json]
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+concurrency: answer
+jobs:
+  answer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          declare -A say=(
+            [listed]="It's on the list: https://seattlecal.com. Thank you. Now bring someone who is new in town."
+            [have]="Great taste. It's already on the list: https://seattlecal.com"
+            [early]="On topic, and we don't know this host yet. It goes on the list as soon as 5 people have signed up. We check twice a day, so there is nothing left for you to do."
+            [far]="Looks good, and it's more than 30 days out. We kept the link and will add it when it's close."
+            [full]="We already have as many links from you as we read in one day. This one is next."
+            [offtopic]="Not a fit this time. The list is for hands-on tech events, and nothing on the event's page told our filter it's one. If the page undersells it, improve the title there and send it again."
+            [online]="This one is online, cancelled or outside the Seattle area. We only list what you can walk into."
+            [past]="This one is already over. We'd love the next one."
+            [unread]="We couldn't read the facts on that page. If it's private, or was taken down, that's why. A public link will work."
+            [nolink]="We couldn't find a link to an event page on Luma, Meetup or AI Tinkerers. If it's listed on one of those, send that link."
+          )
+          gh api "repos/$REPO/contents/answers.json" -H "Accept: application/vnd.github.raw" |
+            jq -r 'to_entries[] | select((.key | test("^[0-9]{1,7}$")) and (.value | type == "string" and test("^[a-z]{1,12}$"))) | "\(.key) \(.value)"' |
+          while read -r number word; do
+            [[ -n "${say[$word]:-}" ]] || continue
+            issue=$(gh api "repos/$REPO/issues/$number" --jq '[.state, ([.labels[].name] | join(","))] | join(" ")') || continue
+            [[ "$issue" == open* && ",${issue#open }," != *",$word,"* ]] || continue
+            gh api "repos/$REPO/issues/$number/comments" -f body="${say[$word]}" --silent
+            gh api "repos/$REPO/issues/$number/labels" -f "labels[]=$word" --silent
+            case "$word" in
+              early|far|full) ;;
+              listed|have) gh api -X PATCH "repos/$REPO/issues/$number" -f state=closed -f state_reason=completed --silent ;;
+              *) gh api -X PATCH "repos/$REPO/issues/$number" -f state=closed -f state_reason=not_planned --silent ;;
+            esac
+          done

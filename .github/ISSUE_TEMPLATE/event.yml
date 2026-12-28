@@ -1,0 +1,17 @@
+name: Send an event
+description: One link. We read the rest from the event's own page.
+title: "An event you're missing"
+labels: ["event"]
+body:
+  - type: input
+    id: link
+    attributes:
+      label: Link to the event
+      description: Its own page on Luma, Meetup or AI Tinkerers. In person, in or near Seattle.
+      placeholder: https://luma.com/your-event
+    validations:
+      required: true
+  - type: markdown
+    attributes:
+      value: |
+        That's the whole form. At the next refresh (4 AM or 4 PM Pacific) a script checks the page and answers here, either way.
